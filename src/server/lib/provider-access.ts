@@ -114,7 +114,19 @@ export async function getDataforseoFetch(): Promise<typeof fetch> {
     }
   }
   const apiKey = await getRequiredEnvValue("DATAFORSEO_API_KEY");
-  return withHeader("Authorization", `Basic ${apiKey}`);
+  const authed = withHeader("Authorization", `Basic ${apiKey}`);
+  // Local development only: send DataForSEO calls through a local forwarder
+  // (for sandboxes where workerd cannot use the machine's HTTPS proxy).
+  const devOrigin = await getOptionalEnvValue("DATAFORSEO_DEV_ORIGIN");
+  if (!devOrigin) return authed;
+  return ((input: RequestInfo | URL, init?: RequestInit) =>
+    authed(
+      String(input instanceof Request ? input.url : input).replace(
+        "https://api.dataforseo.com",
+        devOrigin,
+      ),
+      init,
+    )) as typeof fetch;
 }
 
 /** A fetch that reaches Context.dev authenticated, or null without a key. */
