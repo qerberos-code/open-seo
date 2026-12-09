@@ -2,12 +2,12 @@
 
 Self-hosted OpenSEO can collect AI visibility answers from ChatGPT, Claude, Gemini and Perplexity with your own API keys instead of through DataForSEO. Each engine searches the web before it answers. Google AI Overviews and AI Mode have no API, so they still come from DataForSEO, and DataForSEO stays required for collection.
 
-Set any of these environment variables. An engine without a key keeps using DataForSEO.
+Each default is the model the engine's own app serves most people, since AI visibility measures what buyers see. Set any of these environment variables. An engine without a key keeps using DataForSEO.
 
 | Engine | Key | Default model | Override |
 | --- | --- | --- | --- |
-| ChatGPT | `OPENAI_API_KEY` | `gpt-6.2-sol` | `OPENAI_ANSWER_MODEL` |
-| Claude | `ANTHROPIC_API_KEY` | `claude-opus-5-5` | `ANTHROPIC_ANSWER_MODEL` |
+| ChatGPT | `OPENAI_API_KEY` | `gpt-6-luna` | `OPENAI_ANSWER_MODEL` |
+| Claude | `ANTHROPIC_API_KEY` | `claude-sonnet-5-5` | `ANTHROPIC_ANSWER_MODEL` |
 | Gemini | `GEMINI_API_KEY` | `gemini-3.8-flash` | `GEMINI_ANSWER_MODEL` |
 | Perplexity | `PERPLEXITY_API_KEY` | `fast` search preset | `PERPLEXITY_ANSWER_MODEL` |
 
