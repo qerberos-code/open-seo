@@ -146,6 +146,18 @@ declare namespace Cloudflare {
     OPENROUTER_BASE_URL?: string;
     // Optional OpenRouter model slug override (defaults in openrouter.ts).
     OPENROUTER_MODEL?: string;
+
+    // Optional, self-hosted only: AI visibility asks these engines directly
+    // with your own keys instead of through DataForSEO. Each *_ANSWER_MODEL
+    // overrides the engine's default model.
+    OPENAI_API_KEY?: string;
+    OPENAI_ANSWER_MODEL?: string;
+    ANTHROPIC_API_KEY?: string;
+    ANTHROPIC_ANSWER_MODEL?: string;
+    GEMINI_API_KEY?: string;
+    GEMINI_ANSWER_MODEL?: string;
+    PERPLEXITY_API_KEY?: string;
+    PERPLEXITY_ANSWER_MODEL?: string;
   }
 }
 

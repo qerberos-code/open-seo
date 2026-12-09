@@ -150,7 +150,7 @@ export const generateAiVisibilityPromptsTool = defineAiTool({
   readOnly: false,
   openWorld: true,
   description:
-    "Generate editable topic and prompt suggestions for AI tracking from the project's shared context. Supply topic to add prompts to a saved topic or to name a new one, or omit it for a new topic the model names. Saved prompts and excludePrompts drafts are left out. Costs credits for one model call. Nothing is saved or collected: review the suggestions, then save them through save_ai_visibility_tracker with the returned topic. For questions people already ask about a keyword, use research_ai_visibility_prompts.",
+    "Generate editable topic and prompt suggestions for AI tracking from the project's shared context. Supply topic to add prompts to a saved topic or to name a new one, or omit it for a new topic the model names. Saved prompts and excludePrompts drafts are left out. Set focus to keep the prompts within a niche (diamonds). Costs credits for one model call. Nothing is saved or collected: review the suggestions, then save them through save_ai_visibility_tracker with the returned topic. For questions people already ask about a keyword, use research_ai_visibility_prompts.",
   execute: (s, a, b) => s.generatePrompts(a, b),
   summarize: (d) =>
     `Generated ${d.prompts.length} prompt suggestions for ${d.topic}. Review and edit before saving.`,

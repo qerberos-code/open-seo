@@ -5,6 +5,7 @@ import {
 } from "cloudflare:workers";
 import { pgStep } from "./pgStep";
 import { yieldingStep } from "./yieldingStep";
+import { collectAiDirectBatch } from "@/server/features/ai-visibility/services/aiVisibilityDirectCollection";
 import {
   collectAiLiveBatch,
   collectAiModelBatch,
@@ -233,6 +234,21 @@ export class AiVisibilityWorkflow extends WorkflowEntrypoint<
         );
       }
       if (pending.length) await collect(`model-${index}`, true);
+    }
+    // Answers this deployment asks with its own engine keys. A run planned
+    // before direct answers existed has no directBatches.
+    for (const [index, tasks] of (plan.directBatches ?? []).entries()) {
+      try {
+        await pgStep(step, `direct-${index}`, LIVE_STEP, () =>
+          collectAiDirectBatch(runId, plan.market, tasks),
+        );
+      } catch (error) {
+        // Its unsaved answers fail at finalize; the other batches continue.
+        console.warn(
+          `[ai-visibility] ${runId} direct-${index}: ${describeError(error)}`,
+        );
+      }
+      if (pending.length) await collect(`direct-${index}`, true);
     }
     for (
       let round = 0;

@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import Papa from "papaparse";
 import { PlusIcon, SparkleIcon } from "@phosphor-icons/react";
@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { Btn } from "@/client/components/optic";
 import { Field, FieldLabel } from "@/client/components/ui/field";
 import { Input } from "@/client/components/ui/input";
+import { Checkbox } from "@/client/components/ui/checkbox";
 import type { AiTrackerState } from "@/shared/ai-visibility";
 import {
   MAX_PROMPTS_PER_ADDITION,
@@ -29,6 +30,7 @@ export function TrackerPromptFields({
   onGeneratingChange: (pending: boolean) => void;
 }) {
   const promptsId = useId();
+  const [diamondsFocus, setDiamondsFocus] = useState(false);
   const group = value.topic;
   const topicPrompts = state.prompts.filter(
     (prompt) => !prompt.archived && prompt.topic === group.name,
@@ -40,6 +42,7 @@ export function TrackerPromptFields({
           projectId,
           topic: group.name.trim() || undefined,
           excludePrompts: group.prompts,
+          focus: diamondsFocus ? "diamonds" : undefined,
           locationCode: value.locationCode,
           languageCode: value.languageCode,
         },
@@ -89,19 +92,28 @@ export function TrackerPromptFields({
       <Field aria-label="Prompts to track">
         <div className="flex items-center justify-between gap-3">
           <FieldLabel htmlFor={`${promptsId}-0`}>Prompts to track</FieldLabel>
-          <Btn
-            variant="secondary"
-            size="sm"
-            disabled={
-              group.prompts.filter((text) => text.trim()).length >=
-              MAX_PROMPTS_PER_ADDITION
-            }
-            pending={generate.isPending}
-            icon={<SparkleIcon aria-hidden />}
-            onClick={() => generate.mutate()}
-          >
-            {generate.isPending ? "Generating…" : "Generate"}
-          </Btn>
+          <div className="flex items-center gap-3">
+            <label className="flex items-center gap-2 text-xs text-(--o-ink-2)">
+              <Checkbox
+                checked={diamondsFocus}
+                onCheckedChange={(checked) => setDiamondsFocus(checked)}
+              />
+              Diamonds focus
+            </label>
+            <Btn
+              variant="secondary"
+              size="sm"
+              disabled={
+                group.prompts.filter((text) => text.trim()).length >=
+                MAX_PROMPTS_PER_ADDITION
+              }
+              pending={generate.isPending}
+              icon={<SparkleIcon aria-hidden />}
+              onClick={() => generate.mutate()}
+            >
+              {generate.isPending ? "Generating…" : "Generate"}
+            </Btn>
+          </div>
         </div>
         <div className="space-y-2">
           {group.prompts.map((text, index) => (

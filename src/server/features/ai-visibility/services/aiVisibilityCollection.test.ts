@@ -33,6 +33,7 @@ vi.mock("cloudflare:workflows", () => ({
 vi.mock("@/db", () => ({ db: testDb.db }));
 vi.mock("@/db/runBatch", () => ({ runBatch: testDb.runBatch }));
 vi.mock("@/server/lib/runtime-env", () => ({
+  getOptionalEnvValue: async () => undefined,
   isHostedServerAuthMode: async () => false,
 }));
 vi.mock("@/server/lib/dataforseo", () => ({

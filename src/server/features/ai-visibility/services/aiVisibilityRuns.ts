@@ -21,6 +21,7 @@ import { aiPromptIsBranded } from "./aiVisibilityMatching";
 import { aiRunView } from "./aiVisibilityResults";
 import { aiCostForAnswers } from "./aiVisibilityCost";
 import { hasDataforseoAccess } from "@/server/lib/provider-access";
+import { directAnswerEngines } from "../providers/directAnswers";
 import {
   isWorkflowActive,
   readWorkflowStatus,
@@ -202,9 +203,13 @@ export async function runCheck(
 ): Promise<AiRun> {
   const config = await requireConfiguration(input.projectId);
   const scope = aiScope(config, input.promptIds);
-  // Price the check now and refuse it above what the user approved.
+  // Price the check now and refuse it above what the user approved. Answers
+  // asked with the deployment's own keys are not priced, as in the estimate.
+  const direct = await directAnswerEngines();
   const { costUsd } = aiCostForAnswers(
-    scope.prompts.flatMap(() => scope.engines),
+    scope.prompts.flatMap(() =>
+      scope.engines.filter((engine) => !direct.includes(engine)),
+    ),
     await isHostedServerAuthMode(),
     "live",
   );

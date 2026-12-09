@@ -24,6 +24,7 @@ import {
   parseLlmResponseAnswer,
   type ParsedAiAnswer,
 } from "../providers/dataforseoEvidence";
+import { directAnswerEngines } from "../providers/directAnswers";
 import type { AiPostedHold } from "./aiVisibilityBilling";
 import { aiBrands } from "./aiVisibilityConfiguration";
 import { AI_ANSWER_FAILURES } from "./aiVisibilityErrors";
@@ -46,10 +47,10 @@ interface AiTaskBatch {
   tasks: AiTask[];
 }
 /** One live answer. A live step mixes engines, so each task names its own. */
-type AiLiveTask = AiTask & { engine: AiEngine };
+export type AiLiveTask = AiTask & { engine: AiEngine };
 export type AiPendingTask = PostedAiTrackingTask &
   AiLiveTask & { attempts: number };
-interface AiRunMarket {
+export interface AiRunMarket {
   locationCode: number;
   languageCode: string;
 }
@@ -59,11 +60,11 @@ interface AiRunMarket {
  * task and its own backend failed it, so the failure and its cost are known. A
  * transport error or a timeout can hide a charge, so it is never retried.
  */
-const AI_ANSWER_ATTEMPTS = 3;
+export const AI_ANSWER_ATTEMPTS = 3;
 /** Pause before a new attempt, so a short provider outage can clear. */
 const AI_RETRY_DELAY_MS = 3_000;
 
-const waitBeforeRetry = () =>
+export const waitBeforeRetry = () =>
   new Promise((resolve) => setTimeout(resolve, AI_RETRY_DELAY_MS));
 
 function errorMessage(error: unknown) {
@@ -77,10 +78,13 @@ function errorMessage(error: unknown) {
  * LLM Scraper, so every run asks their model API (`modelBatches`). startRun
  * checked credits before the run was created.
  */
-export async function prepareAiRun(
-  runId: string,
-): Promise<
-  { market: AiRunMarket; modelBatches: AiTaskBatch[] } & (
+export async function prepareAiRun(runId: string): Promise<
+  {
+    market: AiRunMarket;
+    modelBatches: AiTaskBatch[];
+    /** Answers asked with this deployment's own engine keys. */
+    directBatches: AiLiveTask[][];
+  } & (
     | { live: false; batches: AiTaskBatch[] }
     | { live: true; batches: AiLiveTask[][] }
   )
@@ -103,23 +107,41 @@ export async function prepareAiRun(
     prompt: row.prompt,
     engine: row.engine,
   }));
-  const modelBatches = engineBatches(
-    tasks.filter((task) => aiEngineUsesModelApi(task.engine)),
+  const direct = new Set(await directAnswerEngines());
+  const directBatches = chunks(
+    tasks.filter((task) => direct.has(task.engine)),
     AI_LIVE_ANSWERS_PER_STEP,
   );
-  const answers = tasks.filter((task) => !aiEngineUsesModelApi(task.engine));
-  if (live) {
-    const batches: AiLiveTask[][] = [];
-    for (let i = 0; i < answers.length; i += AI_LIVE_ANSWERS_PER_STEP)
-      batches.push(answers.slice(i, i + AI_LIVE_ANSWERS_PER_STEP));
-    return { market, modelBatches, live, batches };
-  }
+  const dataforseoTasks = tasks.filter((task) => !direct.has(task.engine));
+  const modelBatches = engineBatches(
+    dataforseoTasks.filter((task) => aiEngineUsesModelApi(task.engine)),
+    AI_LIVE_ANSWERS_PER_STEP,
+  );
+  const answers = dataforseoTasks.filter(
+    (task) => !aiEngineUsesModelApi(task.engine),
+  );
+  if (live)
+    return {
+      market,
+      modelBatches,
+      directBatches,
+      live,
+      batches: chunks(answers, AI_LIVE_ANSWERS_PER_STEP),
+    };
   return {
     market,
     modelBatches,
+    directBatches,
     live,
     batches: engineBatches(answers, MAX_TASKS_PER_POST),
   };
+}
+
+function chunks<T>(items: T[], size: number): T[][] {
+  const result: T[][] = [];
+  for (let i = 0; i < items.length; i += size)
+    result.push(items.slice(i, i + size));
+  return result;
 }
 
 /** Groups answers by engine into batches of at most `size`. */
@@ -408,7 +430,7 @@ async function readAiTasks(
 }
 
 /** Brands come from the project as each answer is matched. */
-async function runBrands(runId: string) {
+export async function runBrands(runId: string) {
   const run = await repo.getRunInternal(runId);
   const project = run ? await repo.getProject(run.projectId) : null;
   if (!run || !project) return null;
@@ -441,7 +463,7 @@ async function saveAiOutcome(
 }
 
 /** Saves one answer with its citations and brand results. */
-async function saveAiAnswer(
+export async function saveAiAnswer(
   observationId: string,
   answer: ParsedAiAnswer,
   brands: AiBrand[],
