@@ -11,6 +11,8 @@ Set any of these environment variables. An engine without a key keeps using Data
 | Gemini | `GEMINI_API_KEY` | `gemini-3.8-flash` | `GEMINI_ANSWER_MODEL` |
 | Perplexity | `PERPLEXITY_API_KEY` | `sonar-pro` | `PERPLEXITY_ANSWER_MODEL` |
 
+If `ANTHROPIC_API_KEY` is taken by another tool in your environment, use `ANTHROPIC_ANSWER_API_KEY` for Claude instead.
+
 Each engine bills the key's owner directly, so the cost estimate in the tracker leaves these answers out and says so. The worker log records an estimated cost for every answer (`cost_usd=`).
 
 Hosted OpenSEO always uses DataForSEO.
