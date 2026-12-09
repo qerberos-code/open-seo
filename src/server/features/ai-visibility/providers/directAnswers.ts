@@ -27,6 +27,8 @@ export type DirectAnswerEngine = Extract<
   "chatgpt" | "claude" | "gemini" | "perplexity"
 >;
 
+// Each default is the model the engine's consumer app serves a typical
+// free user (checked 2026-12-09), since GEO measures what buyers see.
 const ENGINES: Record<
   DirectAnswerEngine,
   { keys: string[]; modelEnv: string; model: string }
@@ -34,13 +36,13 @@ const ENGINES: Record<
   chatgpt: {
     keys: ["OPENAI_API_KEY"],
     modelEnv: "OPENAI_ANSWER_MODEL",
-    model: "gpt-6.2-sol",
+    model: "gpt-6-luna",
   },
   claude: {
     // Claude Code sessions hide ANTHROPIC_API_KEY.
     keys: ["ANTHROPIC_API_KEY", "ANTHROPIC_ANSWER_API_KEY"],
     modelEnv: "ANTHROPIC_ANSWER_MODEL",
-    model: "claude-opus-5-5",
+    model: "claude-sonnet-5-5",
   },
   gemini: {
     keys: ["GEMINI_API_KEY"],

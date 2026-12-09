@@ -7,6 +7,7 @@ const PRICES: Record<
   string,
   { input: number; output: number; search: number }
 > = {
+  "gpt-6-luna": { input: 0.1, output: 0.5, search: 0.01 },
   "gpt-6.2-sol": { input: 2, output: 10, search: 0.01 },
   "gpt-6.2-astra": { input: 8, output: 40, search: 0.01 },
   "claude-opus-5-5": { input: 4, output: 20, search: 0.01 },
