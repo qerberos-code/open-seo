@@ -1,21 +1,27 @@
 import Anthropic, { APIError } from "@anthropic-ai/sdk";
 import { z } from "zod";
-import { AppError } from "@/server/lib/errors";
 import {
   getOptionalEnvValue,
   isHostedServerAuthMode,
 } from "@/server/lib/runtime-env";
 import type { AiEngine } from "@/shared/ai-visibility";
-import type { ErrorCode } from "@/shared/error-codes";
-import { answerFromMarkdown, type ParsedAiAnswer } from "./dataforseoEvidence";
+import { answerFromMarkdown } from "./dataforseoEvidence";
+import {
+  DirectAnswerError,
+  httpError,
+  MAX_OUTPUT_TOKENS,
+  postJson,
+  TIMEOUT_MS,
+  unreadable,
+  type DirectAnswer,
+  type DirectRequest,
+} from "./directAnswerHttp";
+
+export { DirectAnswerError, type DirectAnswer } from "./directAnswerHttp";
 import { estimateUsd } from "./directAnswerPrices";
 
-/**
- * Self-hosted deployments can ask the answer engines themselves, with their
- * own API keys, instead of buying each answer through DataForSEO. Every engine
- * here searches the web before it answers, like the consumer apps do. Google
- * AI Overviews and AI Mode have no API and always come from DataForSEO.
- */
+// Self-hosted deployments can ask answer engines with their own keys, web
+// search on. Google AI Overviews and AI Mode have no API: DataForSEO only.
 export type DirectAnswerEngine = Extract<
   AiEngine,
   "chatgpt" | "claude" | "gemini" | "perplexity"
@@ -31,8 +37,7 @@ const ENGINES: Record<
     model: "gpt-6.2-sol",
   },
   claude: {
-    // Claude Code sessions hide ANTHROPIC_API_KEY, so the answer checker
-    // also reads its own name for the key.
+    // Claude Code sessions hide ANTHROPIC_API_KEY.
     keys: ["ANTHROPIC_API_KEY", "ANTHROPIC_ANSWER_API_KEY"],
     modelEnv: "ANTHROPIC_ANSWER_MODEL",
     model: "claude-opus-5-5",
@@ -45,7 +50,7 @@ const ENGINES: Record<
   perplexity: {
     keys: ["PERPLEXITY_API_KEY"],
     modelEnv: "PERPLEXITY_ANSWER_MODEL",
-    model: "sonar-pro",
+    model: "fast",
   },
 };
 
@@ -56,13 +61,6 @@ async function engineKey(engine: DirectAnswerEngine) {
   }
   return undefined;
 }
-
-/** An answer with what asking for it cost, when that is known. */
-export type DirectAnswer = ParsedAiAnswer & { costUsd: number | null };
-
-/** Room for a full answer; reasoning models count their reasoning here too. */
-const MAX_OUTPUT_TOKENS = 8192;
-const TIMEOUT_MS = 120_000;
 
 const DIRECT_ENGINES: DirectAnswerEngine[] = [
   "chatgpt",
@@ -75,10 +73,7 @@ function isDirectEngine(engine: AiEngine): engine is DirectAnswerEngine {
   return DIRECT_ENGINES.some((direct) => direct === engine);
 }
 
-/**
- * Engines this deployment answers with its own keys. Hosted OpenSEO bills
- * every answer in credits, so it always uses DataForSEO.
- */
+/** Engines with a key set here. Hosted OpenSEO always uses DataForSEO. */
 export async function directAnswerEngines(): Promise<AiEngine[]> {
   if (await isHostedServerAuthMode()) return [];
   const engines: AiEngine[] = [];
@@ -87,30 +82,7 @@ export async function directAnswerEngines(): Promise<AiEngine[]> {
   return engines;
 }
 
-/** An engine call that failed, and whether asking again may succeed. */
-export class DirectAnswerError extends AppError {
-  constructor(
-    code: ErrorCode,
-    message: string,
-    public readonly retryable: boolean,
-  ) {
-    super(code, message);
-  }
-}
-
-function httpError(engine: AiEngine, status: number, body: string) {
-  const message = `${engine} answered HTTP ${status}: ${body.slice(0, 300)}`;
-  if (status === 429)
-    return new DirectAnswerError("RATE_LIMITED", message, true);
-  if (status >= 500)
-    return new DirectAnswerError("UPSTREAM_UNAVAILABLE", message, true);
-  return new DirectAnswerError("INTERNAL_ERROR", message, false);
-}
-
-/**
- * Asks one engine one prompt with web search on, searching from `country`
- * (ISO 3166-1 alpha-2), and returns the answer with the pages it cites.
- */
+/** Asks one prompt, searching from `country` (ISO alpha-2), with its cited pages. */
 export async function askDirect(
   engine: AiEngine,
   prompt: string,
@@ -146,47 +118,6 @@ export async function askDirect(
     case "perplexity":
       return askPerplexity(request);
   }
-}
-
-interface DirectRequest {
-  apiKey: string;
-  model: string;
-  prompt: string;
-  country: string;
-}
-
-async function postJson(
-  engine: AiEngine,
-  url: string,
-  headers: Record<string, string>,
-  body: unknown,
-): Promise<unknown> {
-  let response: Response;
-  try {
-    response = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...headers },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-  } catch (cause) {
-    throw new DirectAnswerError(
-      "UPSTREAM_UNAVAILABLE",
-      `${engine} could not be reached: ${String(cause)}`,
-      false,
-    );
-  }
-  if (!response.ok)
-    throw httpError(engine, response.status, await response.text());
-  return response.json();
-}
-
-function unreadable(engine: AiEngine, error: z.ZodError): never {
-  throw new DirectAnswerError(
-    "INTERNAL_ERROR",
-    `${engine} returned an answer we could not read: ${error.message.slice(0, 300)}`,
-    false,
-  );
 }
 
 // OpenAI Responses API with the hosted web search tool. The answer is the
@@ -404,16 +335,16 @@ async function askGemini(request: DirectRequest): Promise<DirectAnswer> {
   };
 }
 
-// Perplexity Sonar: search_results are the pages behind the answer.
+// Perplexity Agent API: the "fast" preset unless a model is set. It reports
+// its own cost; search_results are the pages behind the answer.
 const perplexitySchema = z.object({
-  choices: z.array(
+  output: z.array(
     z.looseObject({
-      message: z.looseObject({ content: z.string().nullish() }),
+      type: z.string(),
+      results: z.array(z.unknown()).nullish(),
+      content: z.array(z.looseObject({ text: z.string().nullish() })).nullish(),
     }),
   ),
-  search_results: z.array(z.unknown()).nullish(),
-  citations: z.array(z.string()).nullish(),
-  // Perplexity reports each request's cost itself.
   usage: z
     .looseObject({
       cost: z.looseObject({ total_cost: z.number() }).nullish(),
@@ -424,24 +355,35 @@ const perplexitySchema = z.object({
 async function askPerplexity(request: DirectRequest): Promise<DirectAnswer> {
   const raw = await postJson(
     "perplexity",
-    "https://api.perplexity.ai/chat/completions",
+    "https://api.perplexity.ai/v1/responses",
     { Authorization: `Bearer ${request.apiKey}` },
     {
-      model: request.model,
-      messages: [{ role: "user", content: request.prompt }],
-      max_tokens: MAX_OUTPUT_TOKENS,
-      web_search_options: { user_location: { country: request.country } },
+      ...(request.model === "fast"
+        ? { effort: "fast" }
+        : { model: request.model }),
+      input: request.prompt,
+      tools: [
+        {
+          type: "web_search",
+          user_location: { country: request.country },
+        },
+      ],
+      max_output_tokens: MAX_OUTPUT_TOKENS,
     },
   );
   const parsed = perplexitySchema.safeParse(raw);
   if (!parsed.success) return unreadable("perplexity", parsed.error);
-  const { choices, search_results, citations, usage } = parsed.data;
+  const { output, usage } = parsed.data;
   return {
     ...answerFromMarkdown(
-      choices[0]?.message.content ?? "",
-      search_results?.length
-        ? search_results
-        : (citations ?? []).map((url) => ({ url })),
+      output
+        .filter((item) => item.type === "message")
+        .flatMap((item) => item.content ?? [])
+        .map((part) => part.text ?? "")
+        .join("\n\n"),
+      output
+        .filter((item) => item.type === "search_results")
+        .flatMap((item) => item.results ?? []),
     ),
     costUsd: usage?.cost?.total_cost ?? null,
   };

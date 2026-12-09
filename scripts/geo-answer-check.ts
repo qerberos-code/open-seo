@@ -25,6 +25,7 @@ import { z } from "zod";
 import {
   askDirect,
   directAnswerEngines,
+  DirectAnswerError,
   type DirectAnswer,
 } from "@/server/features/ai-visibility/providers/directAnswers";
 import {
@@ -130,7 +131,7 @@ async function main() {
           ...(preset?.competitors ?? []),
         ];
         try {
-          const answer = await askDirect(
+          const answer = await askWithRetry(
             job.engine,
             job.prompt.prompt,
             country,
@@ -164,6 +165,26 @@ async function main() {
   writeFileSync(out, Papa.unparse(rows));
   printSummary(rows, engines);
   console.log(`Wrote ${rows.length} rows to ${out}`);
+}
+
+/** A rate limit or an outage is asked again, after a pause, up to 3 times. */
+async function askWithRetry(
+  engine: AiEngine,
+  prompt: string,
+  country: string,
+): Promise<DirectAnswer> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await askDirect(engine, prompt, country);
+    } catch (error) {
+      if (
+        !(error instanceof DirectAnswerError && error.retryable) ||
+        attempt >= 3
+      )
+        throw error;
+      await new Promise((resolve) => setTimeout(resolve, 5_000 * attempt));
+    }
+  }
 }
 
 function baseRow(
