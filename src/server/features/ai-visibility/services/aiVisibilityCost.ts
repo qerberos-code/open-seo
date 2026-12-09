@@ -19,6 +19,7 @@ import { scheduledChecksPerMonth } from "@/shared/rank-tracking";
 import type { EstimateAiCostInput } from "@/types/schemas/ai-visibility";
 import { projectPatch } from "./aiVisibilityMutation";
 import { hasDataforseoAccess } from "@/server/lib/provider-access";
+import { directAnswerEngines } from "../providers/directAnswers";
 
 /**
  * Raw DataForSEO USD for one answer. Claude and Perplexity always use the
@@ -70,9 +71,16 @@ export async function estimateCost(
   const scope = aiScope(config, input.promptIds);
   const answers = scope.prompts.flatMap(() => scope.engines);
   const hosted = await isHostedServerAuthMode();
-  const cost = aiCostForAnswers(answers, hosted, "queued");
-  const runNow = aiCostForAnswers(answers, hosted, "live");
-  const liveEngines = scope.engines.filter(aiEngineUsesModelApi);
+  // Engines answered with this deployment's own keys cost nothing here; the
+  // engine bills the key's owner directly.
+  const direct = await directAnswerEngines();
+  const directScope = scope.engines.filter((e) => direct.includes(e));
+  const dataforseoAnswers = answers.filter((e) => !direct.includes(e));
+  const cost = aiCostForAnswers(dataforseoAnswers, hosted, "queued");
+  const runNow = aiCostForAnswers(dataforseoAnswers, hosted, "live");
+  const liveEngines = scope.engines
+    .filter(aiEngineUsesModelApi)
+    .filter((e) => !direct.includes(e));
   const scheduleInterval =
     input.scheduleInterval ?? current?.tracker.scheduleInterval ?? "weekly";
   const checksPerMonth = scheduledChecksPerMonth(scheduleInterval);
@@ -92,6 +100,11 @@ export async function estimateCost(
         ? "Customer cost uses OpenSEO data credits, including the service markup."
         : "Self-hosted: cost estimates your own DataForSEO account charges. OpenSEO credits are not used.",
       `One fresh answer per prompt and engine. The ${scheduleInterval} estimate assumes ${checksPerMonth} ${checksPerMonth === 1 ? "check" : "checks"} per month.`,
+      ...(directScope.length
+        ? [
+            `${directScope.map((e) => AI_ENGINE_LABELS[e]).join(", ")} ${directScope.length === 1 ? "is" : "are"} asked with your own API keys and billed by ${directScope.length === 1 ? "that engine" : "those engines"}, not included above.`,
+          ]
+        : []),
       ...(liveEngines.length
         ? [
             `${liveEngines.map((e) => AI_ENGINE_LABELS[e]).join(" and ")} ${liveEngines.length === 1 ? "uses" : "use"} live API pricing, which costs more per answer.`,

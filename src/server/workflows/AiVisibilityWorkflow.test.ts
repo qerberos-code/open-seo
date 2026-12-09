@@ -32,6 +32,10 @@ vi.mock(
   }),
 );
 vi.mock(
+  "@/server/features/ai-visibility/services/aiVisibilityDirectCollection",
+  () => ({ collectAiDirectBatch: vi.fn() }),
+);
+vi.mock(
   "@/server/features/ai-visibility/services/aiVisibilityRunOutcome",
   () => ({
     finalizeAiRun: mocks.finalize,

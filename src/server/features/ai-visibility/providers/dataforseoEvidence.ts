@@ -156,19 +156,29 @@ export function parseLlmResponseAnswer(
   const sections = (result.items ?? [])
     .filter((item) => item.type === "message")
     .flatMap((item) => item.sections ?? []);
-  const markdown = withoutNul(
+  return answerFromMarkdown(
     sections
       .map((section) => section.text ?? "")
       .filter(Boolean)
       .join("\n\n"),
+    sections.flatMap((section) => section.annotations ?? []),
   );
+}
+
+/**
+ * Normalize an answer's text and the pages it cites (`{ url, title }`
+ * objects), whichever API returned them.
+ */
+export function answerFromMarkdown(
+  text: string,
+  sources: unknown[],
+): ParsedAiAnswer {
+  const markdown = withoutNul(text);
   const answerText = markdownToText(markdown);
   return {
     answerMarkdown: answerText.trim() ? markdown : null,
     answerText: answerText.trim() ? answerText : "",
-    citations: citationsFrom(
-      sections.flatMap((section) => section.annotations ?? []),
-    ),
+    citations: citationsFrom(sources),
     collectedAt: null,
   };
 }

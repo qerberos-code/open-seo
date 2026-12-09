@@ -23,7 +23,11 @@ vi.mock("cloudflare:workers", () => ({
 vi.mock("@/db", () => ({ db: testDb.db }));
 vi.mock("@/db/runBatch", () => ({ runBatch: testDb.runBatch }));
 vi.mock("@/server/lib/runtime-env", () => ({
-  getOptionalEnvValue: async () => "dataforseo-key",
+  // No engine keys of our own: every answer goes through DataForSEO.
+  getOptionalEnvValue: async (name: string) =>
+    name.endsWith("_API_KEY") && name !== "DATAFORSEO_API_KEY"
+      ? undefined
+      : "dataforseo-key",
   isHostedServerAuthMode: hosted,
 }));
 vi.mock("@/server/billing/subscription", () => ({

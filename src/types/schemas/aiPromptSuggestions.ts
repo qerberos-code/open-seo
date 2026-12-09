@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { FOCUS_PRESET_IDS } from "@/shared/focus-presets";
 
 export const suggestedAiTopicSchema = z.object({
   name: z
@@ -34,6 +35,12 @@ export const generateAiPromptsSchema = z.object({
       "A saved topic to add prompts to, or a new topic name. Omit to let the model name a new topic.",
     ),
   excludePrompts: z.array(z.string().trim().max(2000)).max(10).default([]),
+  focus: z
+    .enum(FOCUS_PRESET_IDS)
+    .optional()
+    .describe(
+      "A niche to keep the prompts within, such as diamonds (lab-grown vs natural, engagement rings, loose and investment diamonds).",
+    ),
   locationCode: z.number().int().positive(),
   languageCode: z.string().trim().min(2).max(10),
 });
