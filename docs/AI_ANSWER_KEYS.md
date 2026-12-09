@@ -9,7 +9,7 @@ Set any of these environment variables. An engine without a key keeps using Data
 | ChatGPT | `OPENAI_API_KEY` | `gpt-6.2-sol` | `OPENAI_ANSWER_MODEL` |
 | Claude | `ANTHROPIC_API_KEY` | `claude-opus-5-5` | `ANTHROPIC_ANSWER_MODEL` |
 | Gemini | `GEMINI_API_KEY` | `gemini-3.8-flash` | `GEMINI_ANSWER_MODEL` |
-| Perplexity | `PERPLEXITY_API_KEY` | `sonar-pro` | `PERPLEXITY_ANSWER_MODEL` |
+| Perplexity | `PERPLEXITY_API_KEY` | `fast` search preset | `PERPLEXITY_ANSWER_MODEL` |
 
 If `ANTHROPIC_API_KEY` is taken by another tool in your environment, use `ANTHROPIC_ANSWER_API_KEY` for Claude instead.
 
