@@ -23,29 +23,39 @@ export type DirectAnswerEngine = Extract<
 
 const ENGINES: Record<
   DirectAnswerEngine,
-  { key: string; modelEnv: string; model: string }
+  { keys: string[]; modelEnv: string; model: string }
 > = {
   chatgpt: {
-    key: "OPENAI_API_KEY",
+    keys: ["OPENAI_API_KEY"],
     modelEnv: "OPENAI_ANSWER_MODEL",
     model: "gpt-6.2-sol",
   },
   claude: {
-    key: "ANTHROPIC_API_KEY",
+    // Claude Code sessions hide ANTHROPIC_API_KEY, so the answer checker
+    // also reads its own name for the key.
+    keys: ["ANTHROPIC_API_KEY", "ANTHROPIC_ANSWER_API_KEY"],
     modelEnv: "ANTHROPIC_ANSWER_MODEL",
     model: "claude-opus-5-5",
   },
   gemini: {
-    key: "GEMINI_API_KEY",
+    keys: ["GEMINI_API_KEY"],
     modelEnv: "GEMINI_ANSWER_MODEL",
     model: "gemini-3.8-flash",
   },
   perplexity: {
-    key: "PERPLEXITY_API_KEY",
+    keys: ["PERPLEXITY_API_KEY"],
     modelEnv: "PERPLEXITY_ANSWER_MODEL",
     model: "sonar-pro",
   },
 };
+
+async function engineKey(engine: DirectAnswerEngine) {
+  for (const key of ENGINES[engine].keys) {
+    const value = await getOptionalEnvValue(key);
+    if (value) return value;
+  }
+  return undefined;
+}
 
 /** An answer with what asking for it cost, when that is known. */
 export type DirectAnswer = ParsedAiAnswer & { costUsd: number | null };
@@ -73,7 +83,7 @@ export async function directAnswerEngines(): Promise<AiEngine[]> {
   if (await isHostedServerAuthMode()) return [];
   const engines: AiEngine[] = [];
   for (const engine of DIRECT_ENGINES)
-    if (await getOptionalEnvValue(ENGINES[engine].key)) engines.push(engine);
+    if (await engineKey(engine)) engines.push(engine);
   return engines;
 }
 
@@ -112,10 +122,14 @@ export async function askDirect(
       `${engine} has no direct API`,
       false,
     );
-  const { key, modelEnv, model } = ENGINES[engine];
-  const apiKey = await getOptionalEnvValue(key);
+  const { keys, modelEnv, model } = ENGINES[engine];
+  const apiKey = await engineKey(engine);
   if (!apiKey)
-    throw new DirectAnswerError("INTERNAL_ERROR", `${key} is not set`, false);
+    throw new DirectAnswerError(
+      "INTERNAL_ERROR",
+      `${keys.join(" or ")} is not set`,
+      false,
+    );
   const request = {
     apiKey,
     model: (await getOptionalEnvValue(modelEnv)) ?? model,

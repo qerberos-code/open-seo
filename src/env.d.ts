@@ -153,6 +153,7 @@ declare namespace Cloudflare {
     OPENAI_API_KEY?: string;
     OPENAI_ANSWER_MODEL?: string;
     ANTHROPIC_API_KEY?: string;
+    ANTHROPIC_ANSWER_API_KEY?: string;
     ANTHROPIC_ANSWER_MODEL?: string;
     GEMINI_API_KEY?: string;
     GEMINI_ANSWER_MODEL?: string;
